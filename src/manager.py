@@ -5,6 +5,9 @@ class Manager:
     def __init__(self, parameters: Parameters):
         self.parameters = parameters 
 
+        self.min_transfer_amount = -1000.0
+        self.max_transfer_amount = 10000.0
+
         self.apartments = {}
         self.tenants = {}
         self.transfers = []
@@ -112,3 +115,15 @@ class Manager:
         if apartment_key not in self.apartments:
             raise ValueError("Apartment key does not exist")
         return any([bill for bill in self.bills if bill.apartment == apartment_key and bill.settlement_year == year and bill.settlement_month == month])
+
+    def validate_transfer_amounts(self) -> list[Transfer]:
+        invalid_transfers = []
+
+        for transfer in self.transfers:
+            if (
+                transfer.amount_pln < self.min_transfer_amount
+                or transfer.amount_pln > self.max_transfer_amount
+            ):
+                invalid_transfers.append(transfer)
+
+        return invalid_transfers
