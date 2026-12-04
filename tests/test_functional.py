@@ -1,5 +1,6 @@
 from src.models import Bill, Parameters, TenantSettlement, ApartmentSettlement, Transfer
 from src.manager import Manager
+import pytest
 
 
 def test_settlement_due_between_tanants_and_apartment():
@@ -85,3 +86,80 @@ def test_apartment_has_any_bills():
 
     has_bills = manager.has_any_bills('apart-polanka', 2025, 3)
     assert has_bills == False
+
+@pytest.fixture
+def validation_manager(monkeypatch):
+    monkeypatch.setattr(Manager, "load_data", lambda self: None)
+    return Manager(Parameters())
+
+
+def create_test_transfer(amount):
+    return Transfer(
+        tenant="tenant-1",
+        date="2025-01-15",
+        settlement_year=2025,
+        settlement_month=1,
+        amount_pln=amount
+    )
+
+
+@pytest.mark.parametrize("amount, invalid", [
+    (-1000.01, True),
+    (-1000.00, False),
+    (-500.00, False),
+    (0.00, False),
+    (500.00, False),
+    (10000.00, False),
+    (10000.01, True)
+])
+def test_transfer_amount_boundaries(validation_manager, amount, invalid):
+    transfer = create_test_transfer(amount)
+    validation_manager.transfers = [transfer]
+
+    result = validation_manager.validate_transfer_amounts()
+
+    assert result == ([transfer] if invalid else [])
+
+
+def test_validate_multiple_transfers(validation_manager):
+    validation_manager.transfers = [
+        create_test_transfer(1500),
+        create_test_transfer(-1500),
+        create_test_transfer(500),
+        create_test_transfer(15000)
+    ]
+
+    original_transfers = validation_manager.transfers.copy()
+
+    result = validation_manager.validate_transfer_amounts()
+
+    assert result == [
+        original_transfers[1],
+        original_transfers[3]
+    ]
+
+    assert validation_manager.transfers == original_transfers
+
+
+def test_validate_empty_transfers(validation_manager):
+    validation_manager.transfers = []
+
+    assert validation_manager.validate_transfer_amounts() == []
+
+
+def test_validate_custom_limits(validation_manager):
+    validation_manager.min_transfer_amount = -500
+    validation_manager.max_transfer_amount = 5000
+
+    validation_manager.transfers = [
+        create_test_transfer(-600),
+        create_test_transfer(2000),
+        create_test_transfer(6000)
+    ]
+
+    result = validation_manager.validate_transfer_amounts()
+
+    assert result == [
+        validation_manager.transfers[0],
+        validation_manager.transfers[2]
+    ]
